@@ -1,0 +1,7 @@
+.ghi/
+work/
+outputs/
+AGENTS.md
+*.exe
+*.db
+.env

@@ -1,0 +1,41 @@
+namespace arm092.http
+
+import json "go:encoding/json"
+import errors "go:errors"
+import io "go:io"
+import nethttp "go:net/http"
+
+public func JSON(w nethttp.ResponseWriter, status int, value any) {
+	data := json.Marshal(value)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(data)
+}
+
+public func Decode(w nethttp.ResponseWriter, r *nethttp.Request, target any, limit int64 = 1048576) {
+	if limit <= 0 {
+		throw new Exception("Positive body limit required")
+	}
+	r.Body = nethttp.MaxBytesReader(w, r.Body, limit)
+	try {
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		decoder.Decode(target)
+		var extra any
+		try {
+			decoder.Decode(&extra)
+		} catch err GoError {
+			if err.cause == io.EOF {
+				return
+			}
+			throw err
+		}
+	} catch err GoError {
+		var size * nethttp.MaxBytesError
+		if errors.As(err.cause, &size) {
+			throw new RequestError("body too large", 413)
+		}
+		throw new RequestError("invalid JSON", 400)
+	}
+	throw new RequestError("expected one JSON value", 400)
+}

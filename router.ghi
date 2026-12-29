@@ -1,0 +1,73 @@
+namespace arm092.http
+
+import nethttp "go:net/http"
+import strings "go:strings"
+
+public class Router {
+	private mux * nethttp.ServeMux
+	private prefix string
+	private middleware []func(nethttp.Handler) nethttp.Handler
+
+	constructor() {
+		this.mux = nethttp.NewServeMux()
+	}
+	public func use(layer func(nethttp.Handler) nethttp.Handler) {
+		this.middleware = append(this.middleware, layer)
+	}
+	public func group(prefix string) Router {
+		if !strings.HasPrefix(prefix, "/") || strings.HasSuffix(prefix, "/") {
+			throw new Exception("Invalid group prefix")
+		}
+		group := new Router()
+		group.mux = this.mux
+		group.prefix = this.prefix + prefix
+		group.middleware = append([]func(nethttp.Handler) nethttp.Handler{}, this.middleware ...)
+
+		return group
+	}
+	public func handle(method string, path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		if !strings.HasPrefix(path, "/") || method == "" || strings.ContainsAny(method, " \t\r\n") {
+			throw new Exception("Invalid route")
+		}
+		var handler nethttp.Handler = nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+			try {
+				action(w, r)
+			} catch err RequestError {
+				JSON(w, err.code, map[string]string{
+					"error": err.message,
+				})
+			}
+		})
+		for i := len(this.middleware) - 1; i >= 0; i-- {
+			handler = this.middleware[i](handler)
+		}
+		this.mux.Handle(method + " " + this.prefix + path, handler)
+	}
+	public func get(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("GET", path, action)
+	}
+	public func post(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("POST", path, action)
+	}
+	public func put(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("PUT", path, action)
+	}
+	public func patch(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("PATCH", path, action)
+	}
+	public func delete(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("DELETE", path, action)
+	}
+	public func head(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("HEAD", path, action)
+	}
+	public func options(path string, action func(nethttp.ResponseWriter, *nethttp.Request)) {
+		this.handle("OPTIONS", path, action)
+	}
+	public func handler() nethttp.Handler {
+		return this.mux
+	}
+	public func serve(w nethttp.ResponseWriter, r *nethttp.Request) {
+		this.mux.ServeHTTP(w, r)
+	}
+}

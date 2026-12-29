@@ -1,0 +1,68 @@
+namespace tests
+import arm092.http
+import arm092.http.Router
+import nethttp "go:net/http"
+import httptest "go:net/http/httptest"
+import strings "go:strings"
+import testing "go:testing"
+
+func TestRoutes(t *testing.T) {
+	router := new Router()
+	api := router.group("/api")
+	api.use(func(next nethttp.Handler) nethttp.Handler {
+		return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+			w.Header().Set("X-Group", "api")
+			next.ServeHTTP(w, r)
+		})
+	})
+	api.get("/users/{id}", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		http.JSON(w, 200, r.PathValue("id"))
+	})
+	router.get("/health", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		w.WriteHeader(204)
+	})
+	w := httptest.NewRecorder()
+	router.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/users/42", nil))
+	if w.Code != 200 || w.Body.String() != "\"42\"" || w.Header().Get("X-Group") != "api" {
+		t.Fatal("route or middleware")
+	}
+	w = httptest.NewRecorder()
+	router.serve(w, httptest.NewRequest("GET", "/health", nil))
+	if w.Code != 204 || w.Header().Get("X-Group") != "" {
+		t.Fatal("middleware leaked")
+	}
+	w = httptest.NewRecorder()
+	router.serve(w, httptest.NewRequest("POST", "/api/users/42", nil))
+	if w.Code != 405 || !strings.Contains(w.Header().Get("Allow"), "GET") {
+		t.Fatal("method")
+	}
+	w = httptest.NewRecorder()
+	router.serve(w, httptest.NewRequest("GET", "/missing", nil))
+	if w.Code != 404 {
+		t.Fatal("missing")
+	}
+}
+
+func TestBody(t *testing.T) {
+	router := new Router()
+	router.post("/items", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		var input struct {
+			ID int
+		}
+		http.Decode(w, r, &input, 16)
+		http.JSON(w, 201, input.ID)
+	})
+	for body, code := range map[string]int{
+		"{\"ID\":2}": 201,
+		"{": 400,
+		"{} {}": 400,
+		"{\"extra\":2}": 400,
+		"{}                 ": 413,
+	} {
+		w := httptest.NewRecorder()
+		router.serve(w, httptest.NewRequest("POST", "/items", strings.NewReader(body)))
+		if w.Code != code || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatal(body, w.Code)
+		}
+	}
+}

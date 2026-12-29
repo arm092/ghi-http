@@ -1,0 +1,7 @@
+namespace arm092.http
+
+public class RequestError extends Exception {
+	constructor(message string, status int) {
+		parent(message, status)
+	}
+}
