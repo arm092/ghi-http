@@ -3,7 +3,7 @@
 Requires Ghi 1.0.0.
 
 ```sh
-mojave add arm092/http https://github.com/arm092/ghi-http.git v0.1.0
+mojave add arm092/http https://github.com/arm092/ghi-http.git v0.1.1
 ```
 
 Run `mojave install` and `ghi test -v .` in the package directory.
@@ -40,3 +40,5 @@ Decode accepts a single JSON value, rejects unknown struct fields and defaults
 to a 1 MiB limit. RequestError thrown by the route action becomes a JSON error
 (400 for malformed input, 413 for size). Decode before writing any response.
 Handle application errors separately. JSON marshals before sending headers.
+
+Requires Mojave 1.0.0 and a compiler embedding Mojave 1.0.0 for named libraries.
